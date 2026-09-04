@@ -1,0 +1,39 @@
+{
+  "name": "apply-edit-block",
+  "version": "0.1.0",
+  "description": "Apply search/replace edit blocks from coding agents to source text, with a fallback ladder for near-exact matches.",
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "types": "index.d.ts",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pjdurden/apply-edit-block.git"
+  },
+  "keywords": [
+    "edit-block",
+    "search-replace",
+    "diff",
+    "patch",
+    "coding-agent",
+    "fuzzy-match",
+    "llm",
+    "text-patching"
+  ],
+  "author": "Prajjwal Chittori"
+}
