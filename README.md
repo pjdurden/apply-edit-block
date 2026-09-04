@@ -124,6 +124,16 @@ The `'anchor'` strategy is the loosest exact-match strategy: it trusts only the 
 
 All offsets (`start`, `end`) are character indices into the original `source` string that was passed in, and `end` is exclusive, so `source.slice(start, end)` is always the exact text that was replaced.
 
+## Related
+
+Small, single-purpose packages for the same problem space. Each one has zero
+dependencies and does one thing.
+
+- [`prompt-cache-fit`](https://github.com/pjdurden/prompt-cache-fit) - Reorder prompt blocks least-variable-first for prefix cache reuse, and measure the hit rate.
+- [`cmd-risk`](https://github.com/pjdurden/cmd-risk) - Classify how destructive a shell command is, so an agent knows when to ask a human.
+- [`ctx-compact`](https://github.com/pjdurden/ctx-compact) - Trim a conversation to a token budget without ever orphaning a tool result.
+- [`cassette-fn`](https://github.com/pjdurden/cassette-fn) - Record and replay LLM calls at the function boundary, so your tools still run on replay.
+
 ## License
 
 MIT
