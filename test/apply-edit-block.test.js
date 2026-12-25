@@ -206,3 +206,171 @@ test('similarity is the exact function used to score the fuzzy strategy', () => 
   const expected = similarity(search, source);
   assert.equal(result.similarity, expected);
 });
+
+// [what, source, search, replace, strategy, expected text]
+const REGRESSIONS = [
+  [
+    "LF edit on a CRLF file keeps CRLF and does not corrupt the interior",
+    "a\r\nb\r\nc\r\n",
+    "a\nb",
+    "x\ny\nz",
+    "exact",
+    "x\r\ny\r\nz\r\nc\r\n",
+  ],
+  [
+    "one-line search on a CRLF file inserts CRLF",
+    "a\r\nb\r\n",
+    "b",
+    "x\ny",
+    "exact",
+    "a\r\nx\r\ny\r\n",
+  ],
+  [
+    "CRLF edit on an LF file keeps LF",
+    "a\nb\nc\n",
+    "a\r\nb\r\n",
+    "x\r\n",
+    "exact",
+    "x\nc\n",
+  ],
+  [
+    "trailing whitespace and CRLF together",
+    "a\r\nb\r\nc",
+    "a \nb",
+    "x\ny",
+    "trailing-ws",
+    "x\r\ny\r\nc",
+  ],
+  [
+    "search ending in a newline adds no blank line",
+    "a\nb\nc\n",
+    "a \nb\n",
+    "x\ny\n",
+    "trailing-ws",
+    "x\ny\nc\n",
+  ],
+  [
+    "search ending in a newline with an empty replacement deletes the lines",
+    "a\nb\nc\n",
+    "a \nb\n",
+    "",
+    "trailing-ws",
+    "c\n",
+  ],
+  [
+    "tab-indented source gets tabs, not spaces",
+    "{\n\tif (a) {\n\t\tb();\n\t}\n}\n",
+    "if (a) {\n\tb();\n}",
+    "if (a) {\n\tb();\n\tc();\n}",
+    "indent",
+    "{\n\tif (a) {\n\t\tb();\n\t\tc();\n\t}\n}\n",
+  ],
+  [
+    "space-indented edit on a tab-indented source",
+    "\tif (a) {\n\t\tb();\n\t}\n",
+    "    if (a) {\n        b();\n    }",
+    "    if (a) {\n        if (c) {\n            b();\n        }\n    }",
+    "indent",
+    "\tif (a) {\n\t\tif (c) {\n\t\t\tb();\n\t\t}\n\t}\n",
+  ],
+  [
+    "2-space edit on a 4-space source",
+    "    if (a) {\n        b();\n    }\n",
+    "  if (a) {\n    b();\n  }",
+    "  if (a) {\n    c();\n  }",
+    "indent",
+    "    if (a) {\n        c();\n    }\n",
+  ],
+  [
+    "a leading blank search line does not lose the indentation",
+    "\n    a\n    b\n",
+    "\na\nb",
+    "\nx\ny",
+    "indent",
+    "\n    x\n    y\n",
+  ],
+  [
+    "anchor picks the closing line that fits, not the first one in reach",
+    "if (x) {\n  if (y) {\n  a;\n}\n  old;\n}\nend\n",
+    "if (x) {\n  if (y) {\n  a;\n}\n  typo;\n}",
+    "new",
+    "anchor",
+    "new\nend\n",
+  ],
+  [
+    "anchor picks the candidate whose interior matches",
+    "try {\n  one();\n  uno();\n}\ntry {\n  two();\n  dos();\n}\n",
+    "try {\n  two();\n  typo();\n}",
+    "new",
+    "anchor",
+    "try {\n  one();\n  uno();\n}\nnew\n",
+  ],
+  [
+    "anchor re-indents the replacement",
+    "class A:\n    def f(self):\n        x = 1\n        return x\n",
+    "def f(self):\n    y = 1\n    return x",
+    "def f(self):\n    return 2",
+    "anchor",
+    "class A:\n    def f(self):\n        return 2\n",
+  ],
+  [
+    "anchor does not add outer blank lines twice",
+    "p\n\nf {\n  a\n}\nq\n",
+    "\nf {\n  typo\n}",
+    "\ng",
+    "anchor",
+    "p\n\ng\nq\n",
+  ],
+  [
+    "a byte order mark survives a whitespace match",
+    "\ufeffa\nb\n",
+    "a \nb",
+    "x\ny",
+    "trailing-ws",
+    "\ufeffx\ny\n",
+  ],
+  [
+    "empty search does not glue the replacement to the first line",
+    "body\n",
+    "",
+    "header",
+    "empty-search",
+    "header\nbody\n",
+  ],
+  [
+    "fuzzy covers a source line the search left out",
+    "start\nl1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\nl13\nl14\nl15\nl16\nl17\nl18\nl19\nl20\nend\nafter\n",
+    "begin\nl1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl11\nl12\nl13\nl14\nl15\nl16\nl17\nl18\nl19\nl20\nend",
+    "new",
+    "fuzzy",
+    "new\nafter\n",
+  ],
+];
+
+for (const [what, source, search, replace, strategy, expected] of REGRESSIONS) {
+  test(what, () => {
+    const result = applyEdit(source, { search, replace });
+    assert.equal(result.text, expected);
+    assert.equal(result.strategy, strategy);
+  });
+}
+
+test('parseBlocks keeps shorter marker-like lines as content', () => {
+  const block = (search, replace) => `<<<<<<< SEARCH\n${search}\n=======\n${replace}\n>>>>>>> REPLACE`;
+  const heading = { search: 'Title\n=====', replace: 'New title\n=========' };
+  const doctest = { search: '>>> f(1)\n1', replace: '>>> f(2)\n2\n<<< not a marker' };
+  const text = [heading, doctest].map((e) => block(e.search, e.replace)).join('\n');
+  assert.deepEqual(parseBlocks(text), [heading, doctest]);
+});
+
+test('parseBlocks still accepts markers of uneven length', () => {
+  const text = '<<<<<<< SEARCH\na\n=====\nb\n>>>>>\n<<<<< SEARCH\nc\n===\nd\n>>>>>>>>\n';
+  assert.deepEqual(parseBlocks(text), [{ search: 'a', replace: 'b' }, { search: 'c', replace: 'd' }]);
+});
+
+test('parseBlocks reads a CRLF patch and applies it to CRLF and LF files', () => {
+  const edits = parseBlocks('<<<<<<< SEARCH\r\nb\r\n=======\r\nx\r\ny\r\n>>>>>>> REPLACE\r\n');
+  assert.deepEqual(edits, [{ search: 'b', replace: 'x\ny' }]);
+  assert.equal(applyEdits('a\nb\n', edits).text, 'a\nx\ny\n');
+  assert.equal(applyEdits('a\r\nb\r\n', edits).text, 'a\r\nx\r\ny\r\n');
+});

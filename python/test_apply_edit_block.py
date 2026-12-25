@@ -230,5 +230,175 @@ class ApplyEditTest(unittest.TestCase):
         self.assertEqual(result.text, expected)
 
 
+# (what, source, search, replace, strategy, expected text)
+REGRESSIONS = [
+    (
+        "LF edit on a CRLF file keeps CRLF and does not corrupt the interior",
+        "a\r\nb\r\nc\r\n",
+        "a\nb",
+        "x\ny\nz",
+        "exact",
+        "x\r\ny\r\nz\r\nc\r\n",
+    ),
+    (
+        "one-line search on a CRLF file inserts CRLF",
+        "a\r\nb\r\n",
+        "b",
+        "x\ny",
+        "exact",
+        "a\r\nx\r\ny\r\n",
+    ),
+    (
+        "CRLF edit on an LF file keeps LF",
+        "a\nb\nc\n",
+        "a\r\nb\r\n",
+        "x\r\n",
+        "exact",
+        "x\nc\n",
+    ),
+    (
+        "trailing whitespace and CRLF together",
+        "a\r\nb\r\nc",
+        "a \nb",
+        "x\ny",
+        "trailing-ws",
+        "x\r\ny\r\nc",
+    ),
+    (
+        "search ending in a newline adds no blank line",
+        "a\nb\nc\n",
+        "a \nb\n",
+        "x\ny\n",
+        "trailing-ws",
+        "x\ny\nc\n",
+    ),
+    (
+        "search ending in a newline with an empty replacement deletes the lines",
+        "a\nb\nc\n",
+        "a \nb\n",
+        "",
+        "trailing-ws",
+        "c\n",
+    ),
+    (
+        "tab-indented source gets tabs, not spaces",
+        "{\n\tif (a) {\n\t\tb();\n\t}\n}\n",
+        "if (a) {\n\tb();\n}",
+        "if (a) {\n\tb();\n\tc();\n}",
+        "indent",
+        "{\n\tif (a) {\n\t\tb();\n\t\tc();\n\t}\n}\n",
+    ),
+    (
+        "space-indented edit on a tab-indented source",
+        "\tif (a) {\n\t\tb();\n\t}\n",
+        "    if (a) {\n        b();\n    }",
+        "    if (a) {\n        if (c) {\n            b();\n        }\n    }",
+        "indent",
+        "\tif (a) {\n\t\tif (c) {\n\t\t\tb();\n\t\t}\n\t}\n",
+    ),
+    (
+        "2-space edit on a 4-space source",
+        "    if (a) {\n        b();\n    }\n",
+        "  if (a) {\n    b();\n  }",
+        "  if (a) {\n    c();\n  }",
+        "indent",
+        "    if (a) {\n        c();\n    }\n",
+    ),
+    (
+        "a leading blank search line does not lose the indentation",
+        "\n    a\n    b\n",
+        "\na\nb",
+        "\nx\ny",
+        "indent",
+        "\n    x\n    y\n",
+    ),
+    (
+        "anchor picks the closing line that fits, not the first one in reach",
+        "if (x) {\n  if (y) {\n  a;\n}\n  old;\n}\nend\n",
+        "if (x) {\n  if (y) {\n  a;\n}\n  typo;\n}",
+        "new",
+        "anchor",
+        "new\nend\n",
+    ),
+    (
+        "anchor picks the candidate whose interior matches",
+        "try {\n  one();\n  uno();\n}\ntry {\n  two();\n  dos();\n}\n",
+        "try {\n  two();\n  typo();\n}",
+        "new",
+        "anchor",
+        "try {\n  one();\n  uno();\n}\nnew\n",
+    ),
+    (
+        "anchor re-indents the replacement",
+        "class A:\n    def f(self):\n        x = 1\n        return x\n",
+        "def f(self):\n    y = 1\n    return x",
+        "def f(self):\n    return 2",
+        "anchor",
+        "class A:\n    def f(self):\n        return 2\n",
+    ),
+    (
+        "anchor does not add outer blank lines twice",
+        "p\n\nf {\n  a\n}\nq\n",
+        "\nf {\n  typo\n}",
+        "\ng",
+        "anchor",
+        "p\n\ng\nq\n",
+    ),
+    (
+        "a byte order mark survives a whitespace match",
+        "\ufeffa\nb\n",
+        "a \nb",
+        "x\ny",
+        "trailing-ws",
+        "\ufeffx\ny\n",
+    ),
+    (
+        "empty search does not glue the replacement to the first line",
+        "body\n",
+        "",
+        "header",
+        "empty-search",
+        "header\nbody\n",
+    ),
+    (
+        "fuzzy covers a source line the search left out",
+        "start\nl1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\nl13\nl14\nl15\nl16\nl17\nl18\nl19\nl20\nend\nafter\n",
+        "begin\nl1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl11\nl12\nl13\nl14\nl15\nl16\nl17\nl18\nl19\nl20\nend",
+        "new",
+        "fuzzy",
+        "new\nafter\n",
+    ),
+]
+
+
+class RegressionTests(unittest.TestCase):
+    def test_apply_edit_regressions(self):
+        for what, source, search, replace, strategy, expected in REGRESSIONS:
+            with self.subTest(what):
+                result = apply_edit(source, {"search": search, "replace": replace})
+                self.assertEqual(result.text, expected)
+                self.assertEqual(result.strategy, strategy)
+
+    def test_parse_blocks_keeps_shorter_marker_like_lines_as_content(self):
+        edits = [
+            Edit("Title\n=====", "New title\n========="),
+            Edit(">>> f(1)\n1", ">>> f(2)\n2\n<<< not a marker"),
+        ]
+        text = "\n".join(
+            f"<<<<<<< SEARCH\n{e.search}\n=======\n{e.replace}\n>>>>>>> REPLACE" for e in edits
+        )
+        self.assertEqual(parse_blocks(text), edits)
+
+    def test_parse_blocks_still_accepts_markers_of_uneven_length(self):
+        text = "<<<<<<< SEARCH\na\n=====\nb\n>>>>>\n<<<<< SEARCH\nc\n===\nd\n>>>>>>>>\n"
+        self.assertEqual(parse_blocks(text), [Edit("a", "b"), Edit("c", "d")])
+
+    def test_parse_blocks_reads_a_crlf_patch(self):
+        edits = parse_blocks("<<<<<<< SEARCH\r\nb\r\n=======\r\nx\r\ny\r\n>>>>>>> REPLACE\r\n")
+        self.assertEqual(edits, [Edit("b", "x\ny")])
+        self.assertEqual(apply_edits("a\nb\n", edits).text, "a\nx\ny\n")
+        self.assertEqual(apply_edits("a\r\nb\r\n", edits).text, "a\r\nx\r\ny\r\n")
+
+
 if __name__ == "__main__":
     unittest.main()
