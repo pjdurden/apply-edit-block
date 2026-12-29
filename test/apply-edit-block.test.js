@@ -155,6 +155,31 @@ test('parseBlocks returns two blocks in order', () => {
   assert.deepEqual(blocks[1], { search: 'foo2', replace: 'bar2' });
 });
 
+test('parseBlocks keeps doctest prompts, even with three-character fences', () => {
+  const replace = 'Example:\n>>> f(1)\n2';
+  for (const width of [3, 7]) {
+    const text = ['<'.repeat(width) + ' SEARCH', 'old', '='.repeat(width),
+      replace, '>'.repeat(width) + ' REPLACE'].join('\n');
+    assert.deepEqual(parseBlocks(text), [{ search: 'old', replace }]);
+  }
+});
+
+test('parseBlocks keeps shorter and longer heading underlines in the search', () => {
+  const search = 'Title\n=====\nLong title\n==========';
+  const text = ['<<<<<<< SEARCH', search, '=======', 'new', '>>>>>>> REPLACE'].join('\n');
+  assert.deepEqual(parseBlocks(text), [{ search, replace: 'new' }]);
+});
+
+test('parseBlocks still accepts unlabelled fences and checks the closing width', () => {
+  const text = '<<<\nold\n===\n>>>>\nnew\n>>>';
+  assert.deepEqual(parseBlocks(text), [{ search: 'old', replace: '>>>>\nnew' }]);
+});
+
+test('parseBlocks resets the width and label after an unclosed block', () => {
+  const text = '<<< SEARCH\nold\n===\nnew\n>>> REPLACEMENT\n<<<<\nx\n====\ny\n>>>>';
+  assert.deepEqual(parseBlocks(text), [{ search: 'x', replace: 'y' }]);
+});
+
 test('parseBlocks skips an unclosed block and returns []', () => {
   const text = ['<<<<<<< SEARCH', 'foo', '=======', 'bar'].join('\n');
   assert.deepEqual(parseBlocks(text), []);

@@ -160,6 +160,28 @@ class ApplyEditTest(unittest.TestCase):
         self.assertEqual(blocks[0], Edit(search="foo1", replace="bar1"))
         self.assertEqual(blocks[1], Edit(search="foo2", replace="bar2"))
 
+    def test_parse_blocks_keeps_doctest_prompts(self):
+        replace = "Example:\n>>> f(1)\n2"
+        for width in (3, 7):
+            with self.subTest(width=width):
+                text = "\n".join(
+                    ["<" * width + " SEARCH", "old", "=" * width, replace, ">" * width + " REPLACE"]
+                )
+                self.assertEqual(parse_blocks(text), [Edit(search="old", replace=replace)])
+
+    def test_parse_blocks_keeps_shorter_and_longer_heading_underlines(self):
+        search = "Title\n=====\nLong title\n=========="
+        text = "\n".join(["<<<<<<< SEARCH", search, "=======", "new", ">>>>>>> REPLACE"])
+        self.assertEqual(parse_blocks(text), [Edit(search=search, replace="new")])
+
+    def test_parse_blocks_accepts_unlabelled_fences_and_checks_closing_width(self):
+        text = "<<<\nold\n===\n>>>>\nnew\n>>>"
+        self.assertEqual(parse_blocks(text), [Edit(search="old", replace=">>>>\nnew")])
+
+    def test_parse_blocks_resets_width_and_label_after_an_unclosed_block(self):
+        text = "<<< SEARCH\nold\n===\nnew\n>>> REPLACEMENT\n<<<<\nx\n====\ny\n>>>>"
+        self.assertEqual(parse_blocks(text), [Edit(search="x", replace="y")])
+
     def test_parse_blocks_skips_an_unclosed_block_and_returns_empty(self):
         text = "\n".join(["<<<<<<< SEARCH", "foo", "=======", "bar"])
         self.assertEqual(parse_blocks(text), [])
