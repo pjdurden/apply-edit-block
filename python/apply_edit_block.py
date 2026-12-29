@@ -359,9 +359,9 @@ def apply_edits(
     return MultiResult(ok=True, text=text, results=results, applied=applied)
 
 
-_START_RE = re.compile(r"^<{3,}")
+_START_RE = re.compile(r"^(<{3,})(?:\s+(SEARCH)(?=\s|$))?")
 _DIVIDER_RE = re.compile(r"^={3,}")
-_END_RE = re.compile(r"^>{3,}")
+_END_RE = re.compile(r"^(>{3,})(?:\s+(REPLACE)(?=\s|$))?")
 
 
 def parse_blocks(text: str) -> List[Edit]:
@@ -375,30 +375,37 @@ def parse_blocks(text: str) -> List[Edit]:
     >>>>>>> REPLACE
     ```
 
-    Tolerates 3+ marker characters and trailing text on marker lines.
-    An unclosed block is skipped rather than treated as an error.
+    The divider and end must match the opening width (3+ characters).
+    A SEARCH opener requires a REPLACE closer. Unclosed blocks are skipped.
 
     Returns a list of `Edit` dataclass instances (not dicts).
     """
     lines = text.split("\n")
     blocks: List[Edit] = []
     state = "none"  # 'none' | 'search' | 'replace'
+    width = 0
+    labelled = False
     search_lines: List[str] = []
     replace_lines: List[str] = []
     for line in lines:
-        if _START_RE.match(line):
+        start = _START_RE.match(line)
+        if start:
+            width = len(start[1])
+            labelled = bool(start[2])
             state = "search"
             search_lines = []
             replace_lines = []
             continue
         if state == "search":
-            if _DIVIDER_RE.match(line):
+            divider = _DIVIDER_RE.match(line)
+            if divider and len(divider[0]) == width:
                 state = "replace"
             else:
                 search_lines.append(line)
             continue
         if state == "replace":
-            if _END_RE.match(line):
+            end = _END_RE.match(line)
+            if end and len(end[1]) == width and (not labelled or end[2]):
                 blocks.append(Edit(search="\n".join(search_lines), replace="\n".join(replace_lines)))
                 state = "none"
             else:

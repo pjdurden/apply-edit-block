@@ -108,7 +108,7 @@ new code
 >>>>>>> REPLACE
 ```
 
-Marker lines are matched by prefix (`<{3,}`, `={3,}`, `>{3,}`), so 3 or more marker characters and trailing text on the marker line (`<<<<<<< SEARCH`, `======= divider`) are both tolerated. Text outside a block is ignored. Returns `[]` when there are no blocks. A block that opens but never closes (no matching `>>>>>>>` line before the text ends, or before a new `<<<<<<<` line starts another block) is skipped, not treated as an error.
+Use the same number of marker characters (at least three) for the opening, divider and closing lines. If the opening uses `SEARCH`, the closing must use `REPLACE`, so a prompt like `>>> f(1)` stays in the replacement. Trailing text such as `======= divider` is allowed. Choose a different marker width if the search text contains a heading underline of the same length. Text outside a block is ignored. Returns `[]` when there are no blocks. A block that opens but never closes (no matching `>>>>>>>` line before the text ends, or before a new `<<<<<<<` line starts another block) is skipped, not treated as an error.
 
 ### `similarity(a, b) -> number`
 

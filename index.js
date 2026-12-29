@@ -250,29 +250,35 @@ export function applyEdits(source, edits, options = {}) {
  * new code
  * >>>>>>> REPLACE
  * ```
- * Tolerates 3+ marker characters and trailing text on marker lines. An
- * unclosed block is skipped rather than treated as an error.
+ * The divider and end must match the opening width (3+ characters).
+ * A SEARCH opener requires a REPLACE closer. Unclosed blocks are skipped.
  * @param {string} text
  * @returns {{search: string, replace: string}[]}
  */
 export function parseBlocks(text) {
   const lines = text.split('\n');
   const blocks = [];
-  const startRe = /^<{3,}/;
+  const startRe = /^(<{3,})(?:\s+(SEARCH)(?=\s|$))?/;
   const dividerRe = /^={3,}/;
-  const endRe = /^>{3,}/;
+  const endRe = /^(>{3,})(?:\s+(REPLACE)(?=\s|$))?/;
+  let width = 0;
+  let labelled = false;
   let state = 'none'; // 'none' | 'search' | 'replace'
   let searchLines = [];
   let replaceLines = [];
   for (const line of lines) {
-    if (startRe.test(line)) {
+    const start = startRe.exec(line);
+    if (start) {
+      width = start[1].length;
+      labelled = Boolean(start[2]);
       state = 'search';
       searchLines = [];
       replaceLines = [];
       continue;
     }
     if (state === 'search') {
-      if (dividerRe.test(line)) {
+      const divider = dividerRe.exec(line);
+      if (divider && divider[0].length === width) {
         state = 'replace';
       } else {
         searchLines.push(line);
@@ -280,7 +286,8 @@ export function parseBlocks(text) {
       continue;
     }
     if (state === 'replace') {
-      if (endRe.test(line)) {
+      const end = endRe.exec(line);
+      if (end && end[1].length === width && (!labelled || end[2])) {
         blocks.push({ search: searchLines.join('\n'), replace: replaceLines.join('\n') });
         state = 'none';
       } else {
